@@ -1,0 +1,42 @@
+name: Build AHMED AUTO EDITOR APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate a fresh Android project (avoid obsolete v1 embedding)
+        run: |
+          rm -rf android
+          flutter create --platforms=android --org com.ahmed.autoeditor .
+      - name: Configure Android manifest
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET"/>')
+          s = s.replace('android:label="ahmed_auto_editor"', 'android:label="AHMED AUTO EDITOR"')
+          s = s.replace('android:label="AHMED AUTO EDITOR"', 'android:label="AHMED AUTO EDITOR" android:usesCleartextTraffic="true"')
+          p.write_text(s)
+          PYCODE
+      # Remove the stale template test that still imports material_ui/MyApp.
+      - name: Remove obsolete generated test
+        run: rm -f test/widget_test.dart
+      - run: flutter pub get
+      - run: flutter analyze --no-pub
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AHMED-AUTO-EDITOR-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
